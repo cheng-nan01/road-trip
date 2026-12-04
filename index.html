@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>红色小轿车 · 环游风景</title>
+<style>
+  :root {
+    --ink: #2d2a32;
+    --panel: rgba(255, 255, 255, 0.9);
+    --accent: #e3262e;
+    --font: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f5; font-family: var(--font); color: var(--ink); user-select: none; -webkit-user-select: none; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #scene.drag { cursor: grabbing; }
+
+  .card {
+    position: fixed; z-index: 5;
+    background: var(--panel);
+    border-radius: 18px;
+    box-shadow: 0 4px 0 rgba(45, 42, 50, 0.14), 0 10px 28px rgba(45, 42, 50, 0.2);
+    padding: 10px 16px;
+  }
+
+  /* 左上：当前场景 */
+  #scene-card { top: 16px; left: 16px; display: flex; align-items: center; gap: 12px; min-width: 190px; }
+  #scene-icon { font-size: 34px; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.12)); }
+  #scene-name { font-size: 24px; font-weight: 800; letter-spacing: 2px; }
+  #scene-sub { font-size: 12px; font-weight: 600; opacity: .55; letter-spacing: 1px; text-transform: uppercase; }
+  #scene-card.pop { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { 0% { transform: scale(.86); } 100% { transform: scale(1); } }
+
+  /* 右上：车速与座驾 */
+  #car-card { top: 16px; right: 16px; text-align: right; min-width: 190px; }
+  #speed { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #car-card small { font-size: 12px; font-weight: 700; opacity: .55; margin-left: 4px; }
+  #skin-line { font-size: 13px; font-weight: 700; margin-top: 2px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  #skin-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); display: inline-block; }
+  #skin-deco { opacity: .6; }
+
+  /* 右下：小地图 */
+  #map-card { right: 16px; bottom: 16px; padding: 8px; border-radius: 22px; }
+  #minimap { width: 170px; height: 170px; display: block; }
+
+  /* 左下：操作说明 */
+  #help { left: 16px; bottom: 16px; font-size: 13px; line-height: 1.9; max-width: 420px; transition: opacity .4s, transform .4s; }
+  #help.min { opacity: 0; transform: translateY(12px); pointer-events: none; }
+  #help h3 { margin: 0 0 4px; font-size: 14px; letter-spacing: 1px; }
+  #help .row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  kbd {
+    display: inline-block; min-width: 22px; padding: 0 6px; margin: 0 2px;
+    font: 700 12px/20px var(--font); text-align: center;
+    background: #fff; border-radius: 6px; box-shadow: 0 2px 0 rgba(45,42,50,.25), inset 0 0 0 1px rgba(45,42,50,.12);
+  }
+  #help .hint { opacity: .55; font-size: 12px; margin-top: 4px; }
+
+  /* 顶部中央：进入场景的大标题 */
+  #banner {
+    position: fixed; z-index: 4; left: 50%; top: 17%; transform: translate(-50%, 0);
+    text-align: center; pointer-events: none; opacity: 0;
+  }
+  #banner.show { animation: banner 3.2s ease forwards; }
+  #banner .big {
+    font-size: 54px; font-weight: 900; letter-spacing: 10px; color: #fff;
+    text-shadow: 0 4px 0 rgba(45,42,50,.35), 0 0 24px rgba(45,42,50,.35);
+  }
+  #banner .small { margin-top: 4px; font-size: 15px; font-weight: 700; letter-spacing: 4px; color: #fff; text-shadow: 0 2px 0 rgba(45,42,50,.45); }
+  @keyframes banner {
+    0% { opacity: 0; transform: translate(-50%, 14px) scale(.92); }
+    12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    75% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -10px) scale(1.02); }
+  }
+
+  /* 提示条 */
+  #toast {
+    position: fixed; z-index: 6; left: 50%; bottom: 96px; transform: translateX(-50%);
+    background: rgba(45,42,50,.82); color: #fff; font-size: 14px; font-weight: 700;
+    padding: 8px 16px; border-radius: 999px; opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  #fade { position: fixed; inset: 0; z-index: 8; background: #fff; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
+  #fade.on { opacity: 1; }
+
+  #pause {
+    position: fixed; inset: 0; z-index: 7; display: none; align-items: center; justify-content: center;
+    background: rgba(45,42,50,.35); color: #fff; text-align: center;
+  }
+  #pause.on { display: flex; }
+  #pause b { display: block; font-size: 46px; letter-spacing: 8px; text-shadow: 0 4px 0 rgba(0,0,0,.25); }
+  #pause span { font-size: 14px; font-weight: 700; opacity: .9; }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: linear-gradient(#8ecbf2, #d9f0fb); color: var(--ink); transition: opacity .6s;
+  }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .car { font-size: 56px; animation: bounce .7s ease-in-out infinite alternate; }
+  #loading p { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: 3px; }
+  @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-10px); } }
+
+  /* 触屏按钮 */
+  #touch { display: none; }
+  @media (pointer: coarse) {
+    #touch { display: block; }
+    #help { display: none; }
+    #map-card { bottom: 150px; transform: scale(.8); transform-origin: bottom right; }
+  }
+  .tbtn {
+    position: fixed; z-index: 6; width: 74px; height: 74px; border-radius: 50%;
+    background: rgba(255,255,255,.78); box-shadow: 0 4px 0 rgba(45,42,50,.2);
+    display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; touch-action: none;
+  }
+  .tbtn.on { background: #fff; transform: translateY(3px); box-shadow: 0 1px 0 rgba(45,42,50,.2); }
+  [data-touch="left"] { left: 18px; bottom: 22px; }
+  [data-touch="right"] { left: 104px; bottom: 22px; }
+  [data-touch="brake"] { right: 104px; bottom: 22px; }
+  [data-touch="gas"] { right: 18px; bottom: 22px; }
+</style>
+<script>
+  // 运行出错时把错误显示在页面上，方便排查
+  window.addEventListener('error', function (e) {
+    var box = document.getElementById('err');
+    if (!box) { box = document.createElement('pre'); box.id = 'err'; box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99;margin:0;padding:12px;background:rgba(120,20,20,.92);color:#fff;font:12px/1.5 monospace;white-space:pre-wrap;border-radius:10px'; document.body.appendChild(box); }
+    box.textContent += (e.message || e) + '\n' + ((e.error && e.error.stack) || '') + '\n';
+  });
+  window.addEventListener('unhandledrejection', function (e) { console.error('unhandled', e.reason); });
+</script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="scene-card" class="card">
+  <div id="scene-icon">🍁</div>
+  <div>
+    <div id="scene-name">枫林</div>
+    <div id="scene-sub">Maple Forest</div>
+  </div>
+</div>
+
+<div id="car-card" class="card">
+  <div><span id="speed">0</span><small>km/h</small></div>
+  <div id="skin-line"><span id="skin-dot"></span><span id="skin-name">枫糖红</span><span id="skin-deco">落叶点缀</span></div>
+</div>
+
+<div id="map-card" class="card"><canvas id="minimap" width="340" height="340"></canvas></div>
+
+<div id="help" class="card">
+  <h3>操作说明</h3>
+  <div class="row">
+    <span><kbd>W</kbd><kbd>↑</kbd> 加速</span>
+    <span><kbd>S</kbd><kbd>↓</kbd> 刹车 / 倒车</span>
+    <span><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd> 转向</span>
+    <span><kbd>空格</kbd> 手刹</span>
+  </div>
+  <div class="row">
+    <span><kbd>C</kbd> 切换视角</span>
+    <span><kbd>R</kbd> 回到路上</span>
+    <span><kbd>H</kbd> 鸣笛</span>
+    <span><kbd>M</kbd> 静音</span>
+    <span><kbd>P</kbd> 暂停</span>
+    <span><kbd>T</kbd> 自动巡航</span>
+    <span><kbd>1</kbd>–<kbd>5</kbd> 直达场景</span>
+  </div>
+  <div class="hint">按住鼠标拖动可以环顾四周，滚轮缩放 · 按 <kbd>I</kbd> 收起 / 展开本说明</div>
+</div>
+
+<div id="banner"><div class="big" id="banner-big"></div><div class="small" id="banner-small"></div></div>
+<div id="toast"></div>
+
+<div id="touch">
+  <div class="tbtn" data-touch="left">◀</div>
+  <div class="tbtn" data-touch="right">▶</div>
+  <div class="tbtn" data-touch="brake">▼</div>
+  <div class="tbtn" data-touch="gas">▲</div>
+</div>
+
+<div id="fade"></div>
+<div id="pause"><div><b>已暂停</b><span>按 P 或 Esc 继续</span></div></div>
+
+<div id="loading"><div class="car">🚗</div><p>正在生成世界…</p></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
