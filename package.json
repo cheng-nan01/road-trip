@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "name": "cartoon-road-trip",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "three.js 卡通风格 3D 开车看风景小游戏",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build.mjs"
+  }
+}
